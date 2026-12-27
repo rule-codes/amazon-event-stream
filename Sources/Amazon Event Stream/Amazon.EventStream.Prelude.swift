@@ -7,32 +7,29 @@ extension Amazon.EventStream {
 
     struct Prelude {
 
-        let total: Int
+        let total: UInt32
 
-        let headers: Int
+        let headers: UInt32
     }
 }
 
 extension Amazon.EventStream.Prelude {
 
-    static let checksum = 4
+    static var checksum: Int { 4 }
 
-    static let size = 12
+    static var size: Int { 12 }
 
-    init(_ bytes: ArraySlice<Byte>) throws(Amazon.EventStream.Error) {
-        let words = bytes.prefix(Self.size)
-        let stated = Self.unsigned(words.dropFirst(8))
-        let computed = CRC<UInt32>.checksum(words.prefix(8), .v42)
+    init?(_ bytes: ArraySlice<Byte>) throws(Amazon.EventStream.Error) {
+        guard let total = UInt32(bytes: bytes.prefix(4), endianness: .big),
+            let headers = UInt32(bytes: bytes.dropFirst(4).prefix(4), endianness: .big),
+            let stated = UInt32(bytes: bytes.dropFirst(8).prefix(4), endianness: .big)
+        else { return nil }
+        let computed = CRC<UInt32>.checksum(bytes.prefix(8), .v42)
         guard stated == computed else { throw .preludeChecksum(stated: stated, computed: computed) }
-        let (total, headers) = (Self.unsigned(words.prefix(4)), Self.unsigned(words.dropFirst(4).prefix(4)))
         guard let whole = Int(exactly: total), let part = Int(exactly: headers), whole >= Self.size + Self.checksum,
             part <= whole - Self.size - Self.checksum
         else { throw .length(total: total, headers: headers) }
-        self.total = whole
-        self.headers = part
-    }
-
-    static func unsigned(_ bytes: ArraySlice<Byte>) -> UInt32 {
-        UInt32(bytes: bytes, endianness: .big) ?? 0
+        self.total = total
+        self.headers = headers
     }
 }

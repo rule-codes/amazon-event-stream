@@ -20,9 +20,9 @@ extension Amazon.EventStream {
 
 extension Amazon.EventStream.Message {
 
-    static let payloadLimit = 25_165_824
+    static var payloadLimit: Int { 25_165_824 }
 
-    static let headersLimit = 131_072
+    static var headersLimit: Int { 131_072 }
 
     public subscript(_ name: String) -> Amazon.EventStream.Header.Value? {
         headers.first { $0.name == name }?.value

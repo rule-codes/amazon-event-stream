@@ -1,0 +1,9 @@
+[
+  {
+    "place": "Sources/Amazon Event Stream/Amazon.EventStream.Parser.swift append unseen",
+    "digest": "625a4077bdbec06d-3e4cf0134898ba2d",
+    "claim": "safe",
+    "reason": "removeSubrange(_:) needs a range within the bounds of the array. The range handed over, held.prefix(start).indices, is made in the same expression from the same array: the indices of a prefix are never outside the array it was taken from, and the prefix is empty where start is 0.",
+    "writer": 10026
+  }
+]

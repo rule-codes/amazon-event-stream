@@ -1,5 +1,6 @@
 import Amazon_Event_Stream
 import Byte
+import CRC
 import IETF_RFC_6838
 import IETF_RFC_9562
 import Testing
@@ -74,6 +75,70 @@ struct `Amazon.EventStream Tests` {
         }
     }
 
+    static func big(_ value: UInt32) -> [Byte] { [24, 16, 8, 0].map { Byte(bitPattern: UInt8(truncatingIfNeeded: value >> $0)) } }
+
+    static func framed(total: UInt32? = nil, headersLength: UInt32? = nil, _ headers: [UInt8]) -> [Byte] {
+        var bytes = big(total ?? UInt32(16 + headers.count)) + big(headersLength ?? UInt32(headers.count))
+        bytes += big(CRC<UInt32>.checksum(bytes, .v42))
+        bytes += headers.map(Byte.init(bitPattern:))
+        return bytes + big(CRC<UInt32>.checksum(bytes, .v42))
+    }
+
+    static let faults: [(headers: [UInt8], error: EventStream.Error)] = [
+        ([0, 0], .header), ([2, 0x61], .header), ([1, 0xFF, 0], .header), ([1, 0x61], .header), ([1, 0x61, 10], .headerType(10)),
+        ([1, 0x61, 4, 0, 0, 0], .header), ([1, 0x61, 7, 0, 2, 0x62], .header), ([1, 0x61, 7, 0, 1, 0xFF], .header),
+        ([1, 0x61, 9] + [UInt8](repeating: 0, count: 15), .header), ([1, 0x61, 0, 1, 0x61, 1], .duplicate("a")),
+    ]
+
+    @Test(arguments: 0..<10)
+    func `a message whose checksums are right and whose headers are not throws what is wrong`(index: Int) {
+        let (headers, error) = Self.faults[index]
+        #expect(throws: error) { try Self.messages(Self.framed(headers), by: 5) }
+    }
+
+    @Test
+    func `lengths that leave no room for the message's own parts throw`() {
+        #expect(throws: EventStream.Error.length(total: 15, headers: 0)) { try Self.messages(Self.framed(total: 15, []), by: 5) }
+        #expect(throws: EventStream.Error.length(total: 16, headers: 1)) { try Self.messages(Self.framed(headersLength: 1, []), by: 5) }
+        #expect(throws: EventStream.Error.length(total: 0, headers: .max)) {
+            try Self.messages(Self.framed(total: 0, headersLength: .max, []), by: 5)
+        }
+    }
+
+    @Test
+    func `a wrong prelude throws as soon as its last byte is there`() throws {
+        var parser = EventStream.Parser()
+        parser.append(Self.bytes("0000001000000000deadbe"))
+        #expect(try parser.next() == nil)
+        parser.append(Self.bytes("ef"))
+        #expect(throws: EventStream.Error.preludeChecksum(stated: 0xDEAD_BEEF, computed: 0x05C2_48EB)) { try parser.next() }
+    }
+
+    @Test
+    func `headers of the largest sizes are written and read, and one byte more is refused`() throws {
+        func header(_ name: String, _ count: Int) -> EventStream.Header { .init(name, .text(String(repeating: "x", count: count))) }
+        func holds(_ headers: EventStream.Header...) throws -> Bool {
+            let message = EventStream.Message(headers: headers)
+            let bytes = try message.bytes()
+            return try Self.messages(bytes, by: bytes.count) == [message]
+        }
+        #expect(try holds(header("a", 32_767)))
+        #expect(try holds(header(String(repeating: "n", count: 255), 0)))
+        #expect(throws: EventStream.Error.header) { try holds(header(String(repeating: "n", count: 256), 0)) }
+        #expect(try holds(header("a", 32_763), header("b", 32_763), header("c", 32_763), header("d", 32_763)))
+        #expect(throws: EventStream.Error.tooLong) {
+            try holds(header("a", 32_763), header("b", 32_763), header("c", 32_763), header("d", 32_764))
+        }
+    }
+
+    @Test
+    func `a payload of 24 MiB is written, and one byte more is refused`() throws {
+        var message = EventStream.Message(payload: [Byte](repeating: Byte(bitPattern: 0), count: 25_165_824))
+        #expect(try message.bytes().count == 25_165_840)
+        message.payload.append(Byte(bitPattern: 0))
+        #expect(throws: EventStream.Error.tooLong) { try message.bytes() }
+    }
+
     @Test
     func `messages follow one another, and one that is cut throws at the end`() throws {
         let bytes = try Self.right.flatMap { try $0.message.bytes() }
@@ -107,6 +172,10 @@ struct `Amazon.EventStream Tests` {
         let all = [event, .exception("throttlingException"), .error(code: "InternalError", message: "It broke.")]
         for one in all { #expect(try EventStream.Event(one.message) == one) }
         #expect(throws: EventStream.Error.event) { try EventStream.Event(.init()) }
-        #expect(throws: EventStream.Error.event) { try EventStream.Event(.init(headers: [.init(":message-type", .text("event"))])) }
+        for kind in [EventStream.Header.Value.text("event"), .text("exception"), .text("error"), .integer(1)] {
+            #expect(throws: EventStream.Error.event) { try EventStream.Event(.init(headers: [.init(":message-type", kind)])) }
+        }
+        let silent = EventStream.Message(headers: [.init(":message-type", .text("error")), .init(":error-code", .text("InternalError"))])
+        #expect(try EventStream.Event(silent) == .error(code: "InternalError", message: ""))
     }
 }

@@ -39,6 +39,7 @@ let package = Package(
             dependencies: [
                 .target(name: "Amazon Event Stream"),
                 .product(name: "Byte", package: "byte"),
+                .product(name: "CRC", package: "crc"),
                 .product(name: "IETF RFC 6838", package: "ietf-rfc-6838"),
                 .product(name: "IETF RFC 9562", package: "ietf-rfc-9562"),
             ]

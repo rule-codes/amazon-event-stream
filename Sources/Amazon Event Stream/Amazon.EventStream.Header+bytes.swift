@@ -56,12 +56,12 @@ extension Amazon.EventStream.Header {
         case 8: value = .timestamp(milliseconds: try Self.integer(from: &bytes))
 
         case 9:
-            let held = try Self.take(16, from: &bytes).map(\.bitPattern)
             do throws(IETF.RFC.`9562`.UUID.Error) {
-                value = .uuid(try IETF.RFC.`9562`.UUID(held))
+                value = .uuid(try IETF.RFC.`9562`.UUID(bytes.prefix(16).map(\.bitPattern)))
             } catch {
                 throw .header
             }
+            bytes = bytes.dropFirst(16)
 
         default: throw .headerType(type)
         }
@@ -77,7 +77,9 @@ extension Amazon.EventStream.Header {
         _: Value.Type = Value.self,
         from bytes: inout ArraySlice<Byte>
     ) throws(Amazon.EventStream.Error) -> Value {
-        guard let value = Value(bytes: try take(MemoryLayout<Value>.size, from: &bytes), endianness: .big) else { throw .header }
+        let size = MemoryLayout<Value>.size
+        guard let value = Value(bytes: bytes.prefix(size), endianness: .big) else { throw .header }
+        bytes = bytes.dropFirst(size)
         return value
     }
 
