@@ -53,3 +53,5 @@ extension Amazon.EventStream.Parser {
         guard start == held.count else { throw .cut }
     }
 }
+
+extension Amazon.EventStream.Parser: Swift.Sendable {}
