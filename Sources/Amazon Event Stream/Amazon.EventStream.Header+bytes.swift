@@ -57,7 +57,7 @@ extension Amazon.EventStream.Header {
 
         case 9:
             do throws(IETF.RFC.`9562`.UUID.Error) {
-                value = .uuid(try IETF.RFC.`9562`.UUID(bytes.prefix(16).map(\.bitPattern)))
+                value = .uuid(try IETF.RFC.`9562`.UUID(bytes.prefix(16).map({ $0.bitPattern })))
             } catch {
                 throw .header
             }
@@ -88,7 +88,7 @@ extension Amazon.EventStream.Header {
     }
 
     private static func text(_ bytes: ArraySlice<Byte>) throws(Amazon.EventStream.Error) -> String {
-        guard let text = String(validating: bytes.lazy.map(\.bitPattern), as: UTF8.self) else { throw .header }
+        guard let text = String(validating: bytes.lazy.map({ $0.bitPattern }), as: UTF8.self) else { throw .header }
         return text
     }
 }
