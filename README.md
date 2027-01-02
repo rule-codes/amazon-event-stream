@@ -1,5 +1,7 @@
 # amazon-event-stream
 
+Not affiliated with or endorsed by Amazon.
+
 The Amazon Event Stream Specification for Swift: the binary messages of application/vnd.amazon.eventstream, read and written.
 
 Class: standard.
